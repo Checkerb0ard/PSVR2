@@ -1,5 +1,5 @@
 using EyeTracking;
-using EyeTracking.TrackingProviders;
+using EyeTracking.TrackingProvider;
 using PSVR2Toolkit;
 using PSVR2Toolkit.Utilities;
 
@@ -7,80 +7,79 @@ namespace PSVR2.Features;
 
 public class PSVR2EyeTracking : TrackingProvider
 {
+    private const int NoiseFilterSamples = 8;
+    private const uint GazeTimeoutMs = 1000;
+
     public override string Name => "PSVR2";
     public override bool SupportsEye => true;
     public override bool SupportsFace => false;
-    public override bool IsLoaded => Core.Instance?.ToolkitManager?.Loaded ?? false;
 
-    private const int noiseFilterSamples = 8;
-    private LowPassFilter leftEyeFilter;
-    private LowPassFilter rightEyeFilter;
+    public override bool IsLoaded => isLoaded;
 
-    public override void Initialize()
+    private bool isLoaded;
+
+    private LowPassFilter _leftEyeFilter;
+    private LowPassFilter _rightEyeFilter;
+    
+    public override void OnStart()
     {
-        leftEyeFilter = new LowPassFilter(noiseFilterSamples);
-        rightEyeFilter = new LowPassFilter(noiseFilterSamples);
+        if (Core.Instance?.ToolkitManager?.Loaded != true)
+            throw new InvalidOperationException("PSVR2 Toolkit isn't loaded.");
         
+        _leftEyeFilter = new LowPassFilter(NoiseFilterSamples);
+        _rightEyeFilter = new LowPassFilter(NoiseFilterSamples);
+
         Tracking.EyeData.MinDilation = 0f;
         Tracking.EyeData.MaxDilation = 10f;
+        
+        isLoaded = true;
     }
-
-    public override void Update()
+    
+    public override void OnStop()
+    {
+        _leftEyeFilter = null;
+        _rightEyeFilter = null;
+        isLoaded = false;
+    }
+    
+    public override void Tick()
     {
         if (Core.Instance?.ToolkitManager?.Loaded != true)
             return;
 
-        hmd2_gaze_status_t gazeStatus = new hmd2_gaze_status_t();
-        
-        if (!PSVR2ToolkitCAPI.GetGazeStatus(ref gazeStatus, 1000))
-        {
+        var gazeStatus = new hmd2_gaze_status_t();
+
+        if (!PSVR2ToolkitCAPI.GetGazeStatus(ref gazeStatus, GazeTimeoutMs))
             return;
-        }
 
-        if (gazeStatus.wearable.left.is_blink_valid == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE)
+        var eye = Tracking.EyeData;
+        var left = gazeStatus.wearable.left;
+        var right = gazeStatus.wearable.right;
+
+        if (IsTrue(left.is_blink_valid))
+            eye.Left.Openness = _leftEyeFilter.FilterValue(IsTrue(left.blink) ? 0f : 1f);
+
+        if (IsTrue(right.is_blink_valid))
+            eye.Right.Openness = _rightEyeFilter.FilterValue(IsTrue(right.blink) ? 0f : 1f);
+
+        if (IsTrue(left.is_gaze_dir_valid))
         {
-            float leftOpenness = gazeStatus.wearable.left.blink == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE ? 0 : 1;
-            
-            if (leftEyeFilter != null)
-            {
-                leftOpenness = leftEyeFilter.FilterValue(leftOpenness);
-            }
-
-            Tracking.EyeData.Left.Openness = leftOpenness;
+            eye.Left.GazeX = -left.gaze_dir_norm.x;
+            eye.Left.GazeY = left.gaze_dir_norm.y;
         }
 
-        if (gazeStatus.wearable.right.is_blink_valid == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE)
+        if (IsTrue(right.is_gaze_dir_valid))
         {
-            float rightOpenness = gazeStatus.wearable.right.blink == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE ? 0 : 1;
-            
-            if (rightEyeFilter != null)
-            {
-                rightOpenness = rightEyeFilter.FilterValue(rightOpenness);
-            }
-
-            Tracking.EyeData.Right.Openness = rightOpenness;
+            eye.Right.GazeX = -right.gaze_dir_norm.x;
+            eye.Right.GazeY = right.gaze_dir_norm.y;
         }
 
-        if (gazeStatus.wearable.left.is_gaze_dir_valid == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE)
-        {
-            Tracking.EyeData.Left.GazeX = -gazeStatus.wearable.left.gaze_dir_norm.x;
-            Tracking.EyeData.Left.GazeY =  gazeStatus.wearable.left.gaze_dir_norm.y;
-        }
+        if (IsTrue(left.is_pupil_dia_valid))
+            eye.Left.PupilDiameterMm = left.pupil_dia_mm;
 
-        if (gazeStatus.wearable.right.is_gaze_dir_valid == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE)
-        {
-            Tracking.EyeData.Right.GazeX = -gazeStatus.wearable.right.gaze_dir_norm.x;
-            Tracking.EyeData.Right.GazeY =  gazeStatus.wearable.right.gaze_dir_norm.y;
-        }
-
-        if (gazeStatus.wearable.left.is_pupil_dia_valid == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE)
-        {
-            Tracking.EyeData.Left.PupilDiameterMm = gazeStatus.wearable.left.pupil_dia_mm;
-        }
-
-        if (gazeStatus.wearable.right.is_pupil_dia_valid == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE)
-        {
-            Tracking.EyeData.Right.PupilDiameterMm = gazeStatus.wearable.right.pupil_dia_mm;
-        }
+        if (IsTrue(right.is_pupil_dia_valid))
+            eye.Right.PupilDiameterMm = right.pupil_dia_mm;
     }
+
+    private static bool IsTrue(hmd2_gaze_bool_t value) => value == hmd2_gaze_bool_t.HMD2_GAZE_BOOL_TRUE;
 }

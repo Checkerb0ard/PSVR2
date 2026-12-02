@@ -14,6 +14,7 @@ Adds support for PSVR2 specific features such as adaptive triggers.
 - 1.1.1 - (Finnaly) Fixed the left controller adaptive trigger not disabling.
 - 1.2.0 - Updated to PSVR2 ToolKit 1.0.0 CAPI system. Added headset rumble on player damage. 
 - 1.2.1 - Included CAPI loader. (oops)
+- 1.2.2 - Updated to newest eye tracking mod. Added finger curl back.
 
 ## Support
 If you encounter any issues, ping me in the [BONELAB Discord](https://discord.gg/bonelab) ``checkerboard``

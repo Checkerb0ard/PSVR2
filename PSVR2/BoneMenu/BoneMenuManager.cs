@@ -18,6 +18,8 @@ internal class BoneMenuManager
     internal BoolElement HeadsetVibrationEnabled { get; private set; }
     internal IntElement HeadsetVibrationStrength { get; private set; }
     
+    internal BoolElement FingerCurlEnabled { get; private set; }
+    
     internal BoneMenuManager()
     {
         var prefs = Core.Instance.PreferencesManager;
@@ -60,6 +62,12 @@ internal class BoneMenuManager
         HeadsetVibrationStrength = HeadsetVibration.CreateInt("Headset Vibration Strength", Color.white, Core.Instance.PreferencesManager.HeadsetVibrationStrength.Value, 1, 1, 25, i =>
         {
             prefs.HeadsetVibrationStrength.Value = (byte)i;
+            prefs.Save();
+        });
+        
+        FingerCurlEnabled = Page.CreateBool("Finger Curl", Color.white, Core.Instance.PreferencesManager.FingerCurl.Value, b =>
+        {
+            prefs.FingerCurl.Value = b;
             prefs.Save();
         });
     }
